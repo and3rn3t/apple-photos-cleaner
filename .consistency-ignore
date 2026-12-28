@@ -1,3 +1,5 @@
 # Intentional deviations from the ai-template-repo baseline (see tools/README.md).
 # Lighthouse audits websites; this is a Python CLI with nothing to audit.
 .github/workflows/lighthouse.yml
+# The version comes from SKILL.md, so the draft sets no version or tag; notes are sorted by title only.
+.github/release-drafter.yml

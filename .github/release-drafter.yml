@@ -3,17 +3,58 @@
 # tag. Publishing the release sets both (RELEASING.md step 8).
 name-template: 'Next release (draft)'
 
+# Sorted by conventional-commit title. The path-based labels (`documentation`, `ci`,
+# `dependencies`) are left out on purpose: most PRs here touch a .md file, so
+# matching on them would list features under Documentation too.
 categories:
+  # `exclusive` keeps `feat!:` from being listed under Features as well.
+  - title: '💥 Breaking Changes'
+    exclusive: true
+    when:
+      - conventional:
+          breaking: true
+      - label: 'breaking'
+
   - title: '🚀 Features'
-    labels: ['feature', 'enhancement']
+    when:
+      - conventional:
+          type: 'feat'
+      - labels: ['feature', 'enhancement']
+
   - title: '🐛 Bug Fixes'
-    labels: ['fix', 'bugfix', 'bug']
+    when:
+      - conventional:
+          type: 'fix'
+      - labels: ['fix', 'bugfix', 'bug']
+
   - title: '🔒 Security'
-    labels: ['security']
+    when:
+      - label: 'security'
+
+  # `exclusive` keeps `chore(deps):` from being listed under Maintenance as well.
+  - title: '⬆️ Dependencies'
+    collapse-after: 5
+    exclusive: true
+    when:
+      - conventional:
+          scopes: ['deps', 'deps-dev']
+
   - title: '🧰 Maintenance'
-    labels: ['chore', 'dependencies', 'ci']
+    when:
+      - conventional:
+          types: ['chore', 'ci', 'build', 'refactor', 'style', 'test', 'perf']
+      - label: 'chore'
+
   - title: '📝 Documentation'
-    labels: ['documentation', 'docs']
+    when:
+      - conventional:
+          type: 'docs'
+      - label: 'docs'
+
+  # Opt-out: add this label by hand to leave a PR out of the notes.
+  - type: 'pre-exclude'
+    when:
+      label: 'skip-changelog'
 
 template: |
   ## What's Changed
