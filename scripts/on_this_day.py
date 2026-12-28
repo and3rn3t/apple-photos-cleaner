@@ -179,7 +179,7 @@ def on_this_day(
             total_photos += 1
 
         # Enrich each year group with people and scenes
-        year_summaries = []
+        year_summaries: list[dict[str, Any]] = []
         if scenes_from == SEARCH_INDEX:  # one batch for every photo across the years shown
             index_labels.preload(p["id"] for photos in by_year.values() for p in photos)
         for year_str in sorted(by_year.keys()):

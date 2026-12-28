@@ -242,7 +242,7 @@ def generate_timeline(
                 event["location"] = {"has_location": False}
 
         # Group events by day
-        timeline = []
+        timeline: list[dict[str, Any]] = []
         current_day: date | None = None
         day_events: list[dict[str, Any]] = []
 
