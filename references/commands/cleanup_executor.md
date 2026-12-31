@@ -1,13 +1,13 @@
 # Cleanup Executor — `cleanup_executor.py`
 
-Actually move junk photos to trash via AppleScript. Supports old screenshots, screen recordings, burst leftovers, low quality, and duplicates. All items go to Recently Deleted (recoverable for 30 days).
+Actually move junk photos to trash via AppleScript. Supports old screenshots, screen recordings, burst leftovers, and low quality. All items go to Recently Deleted (recoverable for 30 days).
 
 ```bash
 python3 scripts/cleanup_executor.py --category CATEGORY [--execute --confirm TOKEN] [--human]
 ```
 
 **Options:**
-- `--category` — What to clean up: `old_screenshots`, `all_screenshots`, `screen_recordings`, `burst_leftovers`, `low_quality`, `duplicates`. The screenshot categories are photos only; Photos flags screen recordings the same way, so they're a separate category
+- `--category` — What to clean up: `old_screenshots`, `all_screenshots`, `screen_recordings`, `burst_leftovers`, `low_quality`. The screenshot categories are photos only; Photos flags screen recordings the same way, so they're a separate category
 - `--screenshot-age N` — Screenshot age in days for old_screenshots (default: 30)
 - `--quality-threshold N` — Quality threshold for low_quality (default: 0.3)
 - `--limit N` — Maximum items to process (default: 500)
@@ -15,6 +15,8 @@ python3 scripts/cleanup_executor.py --category CATEGORY [--execute --confirm TOK
 - `--confirm TOKEN` — The `confirm_token` from the preview; required with `--execute`
 - `--batch-size N` — Items per AppleScript batch (default: 50)
 - `--human` — Human-readable summary
+
+**Duplicates:** `--category duplicates` refuses (exit code 2). Photos flags every copy of a duplicate, so the category could select all of them. Point the user to the Duplicates album in Photos.app: its Merge keeps one copy.
 
 **Safety:**
 - Without `--execute`, shows preview only (dry run). The preview JSON includes `confirm_token` and `next_command`: the exact command that executes it, using the same interpreter and an absolute script path, so it runs as-is from any directory

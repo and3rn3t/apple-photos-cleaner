@@ -59,7 +59,13 @@ CATEGORY_COLUMNS: dict[str, tuple[str, ...]] = {
     "screen_recordings": ("ZASSET.ZISDETECTEDSCREENSHOT", "ZASSET.ZKIND"),
     "burst_leftovers": BURSTS,
     "low_quality": ("ZASSET.ZKIND", "ZASSET.ZISDETECTEDSCREENSHOT", *QUALITY_SCORES),
-    "duplicates": ("ZASSET.ZDUPLICATEASSETVISIBILITYSTATE", "ZASSET.ZFAVORITE"),
+}
+# Still accepted on the command line, so callers get the reason instead of "invalid choice".
+REFUSED_CATEGORIES: dict[str, str] = {
+    "duplicates": (
+        "Cleaning up duplicates is switched off: Photos flags every copy of a duplicate, so this could move "
+        "all copies to Recently Deleted. Use the Duplicates album in Photos.app instead; its Merge keeps one copy."
+    ),
 }
 OPTIONAL_COLUMNS: dict[str, tuple[str, ...]] = {"original_filenames": ORIGINAL_FILENAME}
 
@@ -86,14 +92,20 @@ def get_cleanup_candidates(
     Args:
         db_path: Path to database
         category: Type of cleanup ('old_screenshots', 'burst_leftovers',
-                  'low_quality', 'duplicates', 'all_screenshots')
+                  'low_quality', 'all_screenshots', 'screen_recordings')
         screenshot_age_days: Age threshold for old screenshots
         quality_threshold: Quality score threshold for low quality
         limit: Maximum candidates to return
 
     Returns:
         Cleanup candidates dictionary
+
+    Raises:
+        ValueError: The category is in REFUSED_CATEGORIES
     """
+    if category in REFUSED_CATEGORIES:
+        raise ValueError(REFUSED_CATEGORIES[category])
+
     with PhotosDB(db_path, require=REQUIRED_COLUMNS, operation="Cleanup") as conn:
         name_col = original_filename_sql(get_schema(conn))
         degraded = Degradation(get_schema(conn))
@@ -223,41 +235,6 @@ def get_cleanup_candidates(
                     )
                     if len(candidates) >= limit:
                         break
-
-        elif category == "duplicates":
-            cursor.execute(
-                f"""
-                SELECT
-                    a.Z_PK, a.ZUUID, a.ZFILENAME, {name_col}, a.ZDATECREATED,
-                    a.ZFAVORITE,
-                    aa.ZORIGINALFILESIZE,
-                    {tz_offset_sql(tz_available)} AS tz_offset,
-                    a.ZDUPLICATEASSETVISIBILITYSTATE
-                FROM ZASSET a
-                LEFT JOIN ZADDITIONALASSETATTRIBUTES aa ON a.Z_PK = aa.ZASSET
-                WHERE a.ZTRASHEDSTATE != 1
-                AND a.ZDUPLICATEASSETVISIBILITYSTATE > 0
-                AND a.ZFAVORITE != 1
-                ORDER BY a.ZDATECREATED
-                LIMIT ?
-            """,
-                (limit,),
-            )
-
-            for row in cursor.fetchall():
-                created = coredata_to_local(row["ZDATECREATED"], row["tz_offset"])
-                candidates.append(
-                    {
-                        "id": row["Z_PK"],
-                        "uuid": row["ZUUID"],
-                        "filename": row["ZFILENAME"],
-                        "original_filename": row["original_filename"],
-                        "created": created.isoformat() if created else None,
-                        "size": row["ZORIGINALFILESIZE"] or 0,
-                        "size_formatted": format_size(row["ZORIGINALFILESIZE"] or 0),
-                        "category": "duplicates",
-                    }
-                )
 
         total_size = sum(c["size"] for c in candidates)
 
@@ -533,8 +510,8 @@ Categories:
   all_screenshots   - All screenshots (photos only)
   burst_leftovers   - Unpicked burst photos
   low_quality       - Photos below --quality-threshold
-  duplicates        - Apple-detected duplicates (non-favorites only)
   screen_recordings - Screen recordings (videos Photos flags like screenshots)
+  duplicates        - Switched off: use the Duplicates album in Photos.app, which keeps one copy
 
 ⚠️  SAFETY: --execute requires --confirm with the token from the preview. If the
     candidates changed since the preview, nothing runs and a fresh token is
