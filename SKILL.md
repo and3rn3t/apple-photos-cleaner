@@ -67,7 +67,7 @@ Multi-command recipes (cleanup assessment, freeing storage, year in review, peop
 
 Analysis only identifies candidates. Deleting or exporting is a separate step the user must approve:
 
-1. **Preview.** Run `cleanup_executor.py --category CATEGORY` (or `smart_export.py --output-dir DIR --plan-only --format json`). The JSON includes `confirm_token` and `next_command`.
+1. **Preview.** Run `cleanup_executor.py --category CATEGORY` (or `smart_export.py --output-dir DIR --plan-only --format json`). The JSON includes `confirm_token` and `next_command`. `cleanup_executor.py --category duplicates` refuses: send the user to the Duplicates album in Photos.app, whose Merge keeps one copy.
 2. **Show the user** what would happen: counts, sizes, examples. For cleanup, items go to Recently Deleted and are recoverable for 30 days. Ask for a yes.
 3. **Only after a yes, run `next_command` verbatim.** It ends in `--execute --confirm <token>` for cleanup or `--confirm <token>` for export.
 4. **Exit code 11** means the candidates or options changed since the preview, so nothing was done. Show the new preview and ask again. Never reuse a token, never execute just to get one, and never pass `--confirm` without the user's yes. There is no interactive prompt, and piping `yes` does nothing.

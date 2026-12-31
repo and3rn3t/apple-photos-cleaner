@@ -7,12 +7,16 @@ Uses in-memory SQLite databases with sample data.
 """
 
 import sqlite3
+import sys
 from datetime import datetime
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-from _common import datetime_to_coredata
+from _common import ExitCode, datetime_to_coredata
+
+# Two copies of one photo, once a test flags both as duplicates.
+PAIR = ("IMG_006.heic", "IMG_007.heic")
 
 
 def create_full_test_db():
@@ -812,58 +816,35 @@ class TestCleanupExecutor:
         assert "IMG_004.heic" in filenames
         conn.close()
 
-    def test_get_candidates_duplicates(self):
-        """Test getting duplicate candidates."""
+    @pytest.mark.parametrize("limit", [1, 500])
+    def test_duplicates_never_become_candidates(self, limit):
+        """Photos flags every copy of a duplicate, so selecting by the flag would trash them all."""
         from cleanup_executor import get_cleanup_candidates
 
         conn = create_full_test_db()
+        conn.execute("UPDATE ZASSET SET ZDUPLICATEASSETVISIBILITYSTATE = 1 WHERE ZFILENAME IN (?, ?)", PAIR)
+        flagged = conn.execute("SELECT COUNT(*) FROM ZASSET WHERE ZDUPLICATEASSETVISIBILITYSTATE = 1").fetchone()[0]
+        assert flagged >= len(PAIR)
 
         with patch("cleanup_executor.PhotosDB") as mock_db:
             mock_db.return_value.__enter__ = MagicMock(return_value=conn)
             mock_db.return_value.__exit__ = MagicMock(return_value=False)
-            result = get_cleanup_candidates(db_path="test", category="duplicates")
-
-        assert result["summary"]["count"] >= 1
-        filenames = [c["filename"] for c in result["candidates"]]
-        assert "IMG_006.heic" in filenames
+            with pytest.raises(ValueError, match="Duplicates album"):
+                get_cleanup_candidates(db_path="test", category="duplicates", limit=limit)
         conn.close()
 
-    def test_generate_applescript(self):
-        """Test AppleScript generation."""
-        from cleanup_executor import generate_trash_applescript
+    @pytest.mark.parametrize("extra", [[], ["--execute", "--confirm", "token-from-an-older-version"]])
+    def test_duplicates_command_refuses(self, extra, capsys, caplog):
+        """The command explains itself, prints no token, and never reaches Photos."""
+        import cleanup_executor
 
-        script = generate_trash_applescript(
-            [
-                {"uuid": "AAAA-1", "filename": "IMG_001.jpg", "size": 1000},
-                {"uuid": "AAAA-2", "filename": "IMG_002.jpg", "size": 2000},
-            ]
-        )
-        assert 'tell application "Photos"' in script
-        assert "IMG_001.jpg" in script
-        assert "IMG_002.jpg" in script
-        assert "delete" in script
+        argv = ["cleanup_executor.py", "--category", "duplicates", *extra]
+        with patch.object(sys, "argv", argv), patch("cleanup_executor.subprocess.run") as osascript:
+            code = cleanup_executor.main()
 
-    def test_generate_applescript_targets_uuids_not_filenames(self):
-        """Items must be looked up by stable UUID, never by a filename search."""
-        from cleanup_executor import LOCAL_IDENTIFIER_SUFFIX, generate_trash_applescript
-
-        script = generate_trash_applescript([{"uuid": "ABC-123", "filename": "IMG_001.jpg", "size": 1}])
-
-        assert "media item id" in script
-        assert f'"ABC-123{LOCAL_IDENTIFIER_SUFFIX}"' in script
-        # Filename search is non-unique and would risk deleting the wrong photo.
-        assert "search for" not in script
-
-    def test_generate_applescript_requires_uuid(self):
-        """A candidate without a UUID must abort the whole batch."""
-        from cleanup_executor import generate_trash_applescript
-
-        candidates = [
-            {"uuid": "ABC-123", "filename": "IMG_001.jpg", "size": 1},
-            {"uuid": None, "filename": "IMG_002.jpg", "size": 2},
-        ]
-        with pytest.raises(ValueError, match="no UUID"):
-            generate_trash_applescript(candidates)
+        assert code == ExitCode.USAGE
+        assert "Duplicates album" in caplog.text + capsys.readouterr().err
+        osascript.assert_not_called()
 
     def test_generate_applescript_escapes_filenames(self):
         """Quotes in a filename must not break out of the AppleScript string."""
@@ -877,7 +858,7 @@ class TestCleanupExecutor:
         """Every category must surface a UUID so cleanup can target assets safely."""
         from cleanup_executor import get_cleanup_candidates
 
-        for category in ("old_screenshots", "burst_leftovers", "duplicates", "low_quality"):
+        for category in ("old_screenshots", "burst_leftovers", "low_quality"):
             conn = create_full_test_db()
             with patch("cleanup_executor.PhotosDB") as mock_db:
                 mock_db.return_value.__enter__ = MagicMock(return_value=conn)

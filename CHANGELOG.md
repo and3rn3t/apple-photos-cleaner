@@ -8,6 +8,18 @@ release is cut.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`cleanup_executor --category duplicates` no longer selects every copy of a
+  duplicate.** Photos flags all copies, and the category took each flagged photo
+  that was not a favorite, so approving the preview could move every copy to
+  Recently Deleted. The category now refuses (exit code 2) and points to the
+  Duplicates album in Photos.app, whose Merge keeps one copy. It returns when
+  duplicate groups can be read reliably (#70).
+
+  **If you ran this category in the last 30 days**, open Recently Deleted in
+  Photos.app and recover any photo that has no other copy in your library.
+
 ## [1.4.0] - 2026-10-15
 
 "One CLI": a single `photos-cleaner` entry point, the same flags on every
